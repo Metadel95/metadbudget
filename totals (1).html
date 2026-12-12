@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Totals Web</title>
+<meta name="claude:search" content="A small personal finance tracker for Ethiopian bank and Telebirr SMS messages. You paste a bank text and it logs the transaction, balance, fees and sender or recipient. It shows account balances, monthly income and spending, and a searchable history. Similar to the Totals Android app, made for iPhone.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#14181f;--mut:#6a7280;--line:#e3e6eb;--acc:#0b7a5a;--in:#0b7a5a;--out:#c2362b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101317;--card:#1a1f26;--tx:#eef1f5;--mut:#9aa3b0;--line:#2a313b;--acc:#3ecf9f;--in:#3ecf9f;--out:#ff7a6e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101317;--card:#1a1f26;--tx:#eef1f5;--mut:#9aa3b0;--line:#2a313b;--acc:#3ecf9f;--in:#3ecf9f;--out:#ff7a6e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 14px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:20px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+textarea{width:100%;min-height:90px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--tx);padding:10px;font:14px/1.4 inherit;resize:vertical}
+input{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--tx);padding:10px;font-size:15px}
+button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px;font-weight:600}
+button.g{background:transparent;color:var(--acc);border:1px solid var(--line)}
+:root[data-theme="dark"] button,:root:not([data-theme="light"]) button{color:#06231a}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.accs{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.acc{min-width:150px;flex:0 0 auto}
+.acc small{color:var(--mut)}
+.big{font-size:20px;font-weight:700;margin-top:4px}
+.tot{display:flex;gap:10px}.tot .card{flex:1}
+.in{color:var(--in)}.out{color:var(--out)}
+.tx{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.tx:last-child{border:0}
+.tx b{display:block;word-break:break-word}.tx small{color:var(--mut)}
+.amt{text-align:right;font-weight:700;white-space:nowrap}
+.msg{margin-top:8px;font-size:14px}
+.empty{color:var(--mut);text-align:center;padding:18px}
+.del{background:none;color:var(--mut);padding:0 0 0 6px;font-size:13px;font-weight:400;border:0}
+</style>
+</head>
+<body>
+<main>
+<h1>Totals Web</h1>
+<div class="card">
+<textarea id="sms" placeholder="Paste a bank or Telebirr SMS here"></textarea>
+<div class="row"><button id="add">Add transaction</button><button class="g" id="clip">Paste from clipboard</button></div>
+<div class="msg" id="msg"></div>
+</div>
+
+<h2>Accounts</h2>
+<div class="accs" id="accs"></div>
+
+<h2 id="mlabel">This month</h2>
+<div class="tot"><div class="card"><small>Income</small><div class="big in" id="inc">0</div></div><div class="card"><small>Spent</small><div class="big out" id="spent">0</div></div></div>
+
+<h2>History</h2>
+<input id="q" placeholder="Search name, bank or reference">
+<div class="card" style="margin-top:8px" id="list"></div>
+
+<h2>Backup</h2>
+<div class="row"><button class="g" id="exp">Export</button><button class="g" id="imp">Import</button></div>
+<textarea id="bk" style="margin-top:8px;min-height:60px" placeholder="Exported data appears here. Paste data and tap Import to restore."></textarea>
+</main>
+<script>
+var KEY="totals_web_v1",tx=[];
+try{tx=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){tx=[]}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(tx))}catch(e){}}
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function num(s){return parseFloat(String(s).replace(/,/g,""))||0}
+function fmt(n){return n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function dt(d,t){var m=/(\d\d)\/(\d\d)\/(\d{4})/.exec(d||"");if(!m)return Date.now();var h=/(\d\d):(\d\d):(\d\d)/.exec(t||"")||[0,0,0,0];return new Date(+m[3],+m[2]-1,+m[1],+h[1],+h[2],+h[3]).getTime()}
+function parse(s){
+ var t=s.replace(/\s+/g," ").trim(),m,r;
+ if(/telebirr/i.test(t)){
+  var id=(/transaction number is (\w+)/i.exec(t)||[])[1],bal=(/balance is ETB ([\d,\.]+)/i.exec(t)||[])[1],when=/on (\d\d\/\d\d\/\d{4}) (\d\d:\d\d:\d\d)/.exec(t)||[];
+  r={bank:"Telebirr",acct:"Telebirr",id:id,bal:bal?num(bal):null,ts:dt(when[1],when[2]),fee:0};
+  if(m=/received ETB ([\d,\.]+) from (.+?)\s*\(/i.exec(t)){r.type="in";r.amt=num(m[1]);r.party=m[2];return r}
+  if(m=/transferred ETB ([\d,\.]+) to (.+?)\s*\(/i.exec(t)){r.type="out";r.amt=num(m[1]);r.party=m[2];
+   var f=/service fee is ETB ([\d,\.]+)/i.exec(t),v=/VAT[^.]*? is ETB ([\d,\.]+)/i.exec(t);r.fee=(f?num(f[1]):0)+(v?num(v[1]):0);return r}
+  return null}
+ if(/CBE/.test(t)){
+  var ac=/Account (\S+)/i.exec(t),a4=ac?ac[1].replace(/\D/g,"").slice(-4):"",ref=/(FT[0-9A-Z]{8,12})/.exec(t),b=/Balance is ETB ([\d,\.]+)/i.exec(t);
+  r={bank:"CBE",acct:"CBE "+a4,id:ref?ref[1]:null,bal:b?num(b[1]):null,fee:0};
+  if(m=/Credited with ETB ([\d,\.]+) from (.+?),? on (\d\d\/\d\d\/\d{4}) at (\d\d:\d\d:\d\d)/i.exec(t)){r.type="in";r.amt=num(m[1]);r.party=m[2];r.ts=dt(m[3],m[4]);return r}
+  if(m=/debited with ETB ([\d,\.]+)/i.exec(t)){r.type="out";r.amt=num(m[1]);var i=/Info: (.+?)(?:\. Your Current|\s+Your Current)/i.exec(t);r.party=i?i[1].replace(/ including VAT.*$/i,""):"Debit";r.ts=Date.now();return r}
+ }
+ return null}
+function add(){
+ var s=$("sms").value;if(!s.trim())return;
+ var r=parse(s),el=$("msg");
+ if(!r){el.textContent="Couldn’t read that message. Telebirr and CBE texts are supported so far.";return}
+ if(!r.id)r.id=r.acct+r.ts+r.amt;
+ for(var i=0;i<tx.length;i++)if(tx[i].id===r.id){el.textContent="Already added (same reference).";return}
+ tx.push(r);save();$("sms").value="";
+ el.textContent="Added: "+(r.type==="in"?"+":"−")+fmt(r.amt)+" ETB "+(r.type==="in"?"from ":"to ")+r.party;render()}
+function render(){
+ tx.sort(function(a,b){return b.ts-a.ts});
+ var by={};tx.forEach(function(x){if(!by[x.acct])by[x.acct]=x});
+ var h="";Object.keys(by).forEach(function(k){var x=by[k];h+='<div class="card acc"><small>'+esc(k)+'</small><div class="big">'+(x.bal==null?"—":fmt(x.bal))+'</div><small>ETB</small></div>'});
+ $("accs").innerHTML=h||'<div class="card empty" style="width:100%">No accounts yet</div>';
+ var n=new Date(),ms=new Date(n.getFullYear(),n.getMonth(),1).getTime(),i=0,o=0;
+ tx.forEach(function(x){if(x.ts>=ms){if(x.type==="in")i+=x.amt;else o+=x.amt+(x.fee||0)}});
+ $("inc").textContent=fmt(i);$("spent").textContent=fmt(o);
+ $("mlabel").textContent=n.toLocaleString("en-US",{month:"long",year:"numeric"});
+ var q=$("q").value.toLowerCase(),l="";
+ tx.forEach(function(x,idx){
+  if(q&&(x.party+" "+x.acct+" "+x.id).toLowerCase().indexOf(q)<0)return;
+  l+='<div class="tx"><div><b>'+esc(x.party)+'</b><small>'+esc(x.acct)+" · "+new Date(x.ts).toLocaleString("en-GB",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})+(x.fee?" · fee "+fmt(x.fee):"")+'</small></div><div class="amt '+x.type+'">'+(x.type==="in"?"+":"−")+fmt(x.amt)+'<br><button class="del" data-id="'+esc(x.id)+'">remove</button></div></div>'});
+ $("list").innerHTML=l||'<div class="empty">No transactions</div>'}
+$("add").onclick=add;
+$("sms").addEventListener("paste",function(){setTimeout(add,50)});
+$("clip").onclick=function(){
+ try{navigator.clipboard.readText().then(function(t){$("sms").value=t;add()}).catch(function(){$("msg").textContent="Clipboard blocked. Long-press the box and choose Paste."})}
+ catch(e){$("msg").textContent="Long-press the box and choose Paste."}};
+$("q").oninput=render;
+$("list").onclick=function(e){var id=e.target.getAttribute&&e.target.getAttribute("data-id");if(!id)return;
+ if(!e.target.getAttribute("data-c")){e.target.setAttribute("data-c","1");e.target.textContent="tap again to confirm";return}
+ tx=tx.filter(function(x){return x.id!==id});save();render()};
+$("exp").onclick=function(){$("bk").value=JSON.stringify(tx);$("bk").select()};
+$("imp").onclick=function(){try{var d=JSON.parse($("bk").value);if(!Array.isArray(d))throw 0;var ids={};tx.forEach(function(x){ids[x.id]=1});d.forEach(function(x){if(x&&x.id&&!ids[x.id])tx.push(x)});save();render();$("msg").textContent="Imported."}catch(e){$("msg").textContent="That backup data isn’t valid."}};
+render();
+</script>
+</body>
+</html>
