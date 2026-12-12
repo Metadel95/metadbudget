@@ -5,7 +5,6 @@
 <title>Totals Web</title>
 <meta name="claude:search" content="A small personal finance tracker for Ethiopian bank and Telebirr SMS messages. You paste a bank text and it logs the transaction, balance, fees and sender or recipient. It shows account balances, monthly income and spending, and a searchable history. Similar to the Totals Android app, made for iPhone.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--tx:#14181f;--mut:#6a7280;--line:#e3e6eb;--acc:#0b7a5a;--in:#0b7a5a;--out:#c2362b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101317;--card:#1a1f26;--tx:#eef1f5;--mut:#9aa3b0;--line:#2a313b;--acc:#3ecf9f;--in:#3ecf9f;--out:#ff7a6e;color-scheme:dark}}
@@ -119,6 +118,7 @@ $("list").onclick=function(e){var id=e.target.getAttribute&&e.target.getAttribut
  tx=tx.filter(function(x){return x.id!==id});save();render()};
 $("exp").onclick=function(){$("bk").value=JSON.stringify(tx);$("bk").select()};
 $("imp").onclick=function(){try{var d=JSON.parse($("bk").value);if(!Array.isArray(d))throw 0;var ids={};tx.forEach(function(x){ids[x.id]=1});d.forEach(function(x){if(x&&x.id&&!ids[x.id])tx.push(x)});save();render();$("msg").textContent="Imported."}catch(e){$("msg").textContent="That backup data isn’t valid."}};
+try{var p=new URLSearchParams(location.search).get("sms");if(p){$("sms").value=p;add();history.replaceState(null,"",location.pathname)}}catch(e){}
 render();
 </script>
 </body>
